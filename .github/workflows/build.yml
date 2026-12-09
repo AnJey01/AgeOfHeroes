@@ -1,0 +1,42 @@
+name: Build Age of Heroes 0.3.3
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Locate project and compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f gradlew && -f build.gradle ]] && grep -q "AgeOfHeroes-neoforge" build.gradle; then
+            project="$PWD"
+          elif [[ -f AgeOfHeroes/gradlew && -f AgeOfHeroes/build.gradle ]]; then
+            project="$PWD/AgeOfHeroes"
+          else
+            archive=$(find . -type f -iname 'AgeOfHeroes*0.3.3*source*.zip' -print -quit)
+            if [[ -z "$archive" ]]; then
+              echo '::error::Age of Heroes source ZIP not found'
+              exit 1
+            fi
+            mkdir -p "$RUNNER_TEMP/ageheroes-source"
+            unzip -q "$archive" -d "$RUNNER_TEMP/ageheroes-source"
+            project="$RUNNER_TEMP/ageheroes-source/AgeOfHeroes"
+          fi
+          cd "$project"
+          grep -q "0.3.3-alpha" build.gradle
+          test -f gradle/wrapper/gradle-wrapper.jar
+          bash ./gradlew build --no-daemon --stacktrace
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp build/libs/AgeOfHeroes-neoforge-1.21.1-0.3.3-alpha.jar "$GITHUB_WORKSPACE/dist/"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AgeOfHeroes-0.3.3-JAR
+          path: dist/*.jar
+          if-no-files-found: error
